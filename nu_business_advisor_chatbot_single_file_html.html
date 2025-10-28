@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NU Business Advisor Chatbot</title>
+  <style>
+    :root{--bg:#0f172a;--panel:#111827;--ink:#e5e7eb;--muted:#9ca3af;--accent:#60a5fa}
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,#0b1220,#0f172a 40%,#0b1220);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif}
+    .app{max-width:920px;margin:0 auto;padding:24px;display:flex;gap:20px;box-sizing:border-box}
+    .chat{flex:2;background:var(--panel);border:1px solid #1f2937;border-radius:16px;display:flex;flex-direction:column;min-height:70vh;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .header{padding:16px 20px;border-bottom:1px solid #1f2937;display:flex;align-items:center;gap:12px}
+    .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent)}
+    .title{font-size:18px;font-weight:700}
+    .log{flex:1;overflow:auto;padding:20px;scroll-behavior:smooth}
+    .msg{max-width:80%;margin-bottom:14px;padding:12px 14px;border-radius:14px;line-height:1.35;white-space:pre-wrap}
+    .you{background:#1f2937;border:1px solid #2a3648;border-top-right-radius:4px}
+    .bot{background:#0b1220;border:1px solid #1d2740;border-top-left-radius:4px}
+    .meta{color:var(--muted);font-size:12px;margin:2px 0 10px}
+    .input{display:flex;gap:10px;padding:14px;border-top:1px solid #1f2937;background:#0c1220;border-bottom-left-radius:16px;border-bottom-right-radius:16px}
+    textarea{flex:1;resize:none;height:56px;background:#0e1628;border:1px solid #1f2937;color:var(--ink);padding:12px;border-radius:12px;font-size:15px}
+    button{background:var(--accent);color:#0b1220;border:0;padding:0 18px;border-radius:12px;font-weight:700;cursor:pointer}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .sidebar{flex:1;display:flex;flex-direction:column;gap:12px}
+    .card{background:var(--panel);border:1px solid #1f2937;border-radius:16px;padding:14px}
+    .card h3{margin:6px 0 10px;font-size:16px}
+    .hint{color:var(--muted);font-size:13px;margin-top:8px}
+    .pill{display:inline-block;border:1px solid #22324e;background:#0c1324;color:var(--ink);padding:8px 10px;border-radius:999px;font-size:13px;margin:6px 6px 0 0;cursor:pointer}
+    a{color:#93c5fd}
+    .list{margin:6px 0 0 0;padding-left:18px}
+    .list li{margin:6px 0}
+    .footer-note{color:var(--muted);font-size:12px;margin-top:6px}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#0d1526;border:1px solid #1f2937;border-bottom-color:#0b1220;padding:1px 6px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <main class="chat" role="region" aria-label="Chat with NU Business Advisor">
+      <div class="header">
+        <span class="dot" aria-hidden="true"></span>
+        <div class="title">NU Business Advisor</div>
+      </div>
+      <div id="log" class="log" aria-live="polite"></div>
+      <div class="input">
+        <textarea id="input" placeholder="Ask about: undeclared/Explore, general business classes, who should major in BSBA, co-ops, declaring timelines…" aria-label="Message"></textarea>
+        <button id="send">Send</button>
+      </div>
+    </main>
+    <aside class="sidebar">
+      <section class="card">
+        <h3>Suggested prompts</h3>
+        <div id="prompts"></div>
+        <div class="hint">Click a pill to auto-fill.</div>
+      </section>
+      <section class="card">
+        <h3>Scope & Sources</h3>
+        <ul class="list">
+          <li>NU Explore (Undeclared): undergraduate.northeastern.edu/explore</li>
+          <li>Catalog – BSBA: catalog.northeastern.edu/undergraduate/business/business-administration-bsba</li>
+          <li>D’Amore‑McKim BSBA overview & plans: damore‑mckim.northeastern.edu</li>
+        </ul>
+        <p class="footer-note">Always confirm details with the latest NU catalog/advisor; requirements can change by catalog year & campus.</p>
+      </section>
+    </aside>
+  </div>
+
+  <script>
+    // --- Lightweight retrieval over a curated knowledge base --- //
+    const KB = [
+      {
+        id: 'what-is-explore',
+        patterns: [/^(what|tell me) (is|about).*(undeclared|explore)/i, /(undeclared|explore) (option|program)/i],
+        answer: `**NU Explore (Undeclared) — what it is**\n\n• NU Explore lets you start without a declared major while completing core courses and sampling fields.\n• You’ll get structured advising, first‑year seminars, and the ability to try intro classes across colleges (incl. business).\n• Most students declare by the beginning of sophomore year; you must declare by the end of sophomore year to stay on track.\n\nWhy it helps: keeps options open while you test fit for Business Administration vs. other paths.\n\nSources: undergraduate.northeastern.edu/explore; catalog.northeastern.edu`,
+      },
+      {
+        id: 'declaring-timeline',
+        patterns: [/when (do|should) i declare/i, /declare (my )?major/i, /deadline.*declare/i],
+        answer: `**Declaring a major from Explore**\n\n• Typical timing: beginning of sophomore year; hard deadline: end of sophomore year.\n• Some majors can require GPA or specific intro courses — plan early if you want Business.\n\nTip: meet your advisor in your first term to map a path that keeps business options open.`
+      },
+      {
+        id: 'bsba-overview',
+        patterns: [/^(what|tell me).*bsba|general business|business administration/i, /what (classes|courses).*business/i],
+        answer: `**BS in Business Administration (BSBA) — overview**\n\n• 128 semester hours; 4‑year or 5‑year models (co‑op heavy).\n• Minimum business GPA: 2.000 in business courses.\n• Choose ≥1 concentration (Finance, Marketing, Business Analytics, etc.).\n\nSources: catalog.northeastern.edu/undergraduate/business/business-administration-bsba; damore‑mckim.northeastern.edu`,
+      },
+      {
+        id: 'bsba-core-courses',
+        patterns: [/core (classes|courses)|required (classes|courses)/i, /(list|show).*(business|bsba).*classes/i],
+        answer: `**Common BSBA foundation courses (sample)**\n\nBusiness core & prof. prep:\n• BUSN 1101 — Applied Business Fundamentals (4)\n• BUSN 1102 — Personal Skill Development (1)\n• BUSN 1103 — Professional Development for Co‑op (1)\n\nQuant & econ:\n• MATH 1231 — Calculus for Business & Economics (4)\n• MGSC 2301 — Business Statistics (4)\n• ECON 1116 — Principles of Microeconomics (4)\n\nFunctional foundations:\n• ACCT 1202 — Financial Accounting in a Global Context (4)\n• FINA 2202 — Financial Management in a Global Context (4)\n• MKTG 2202 — Intro to Marketing in a Global Context (4)\n• ORGB 3201 — Organizational Behavior (4)\n\nPlus: advanced writing (ENGW 3304/3315) and INNO 2301 (Innovation!).\n\nAlways verify in your catalog year + campus plan.`
+      },
+      {
+        id: 'fit-person',
+        patterns: [/who (should|would) choose this major/i, /is (bsba|business administration) right for me/i, /type of person.*(major|bsba)/i],
+        answer: `**Who should choose BSBA**\n\nYou’re a good fit if you want:\n• Breadth across finance/marketing/ops/strategy rather than hyper‑specialization from day one.\n• Experiential learning (co‑ops, internships, global).\n• Flexibility to pick a concentration later.\n• A mix of analytics (calc, stats, data) + communication/leadership.\n\nThink twice if you want immediate deep specialization only, or if you dislike quant requirements.`
+      },
+      {
+        id: 'coops',
+        patterns: [/co-?op|experiential|internship/i],
+        answer: `**Co‑ops & experiential**\n\n• BSBA supports 4‑ or 5‑year paths with one or more co‑ops.\n• BUSN 1103 prepares you for co‑op search (résumé, interviewing).\n• Co‑op choices can align with finance, marketing, analytics, operations, or law‑adjacent roles (compliance, governance).`
+      },
+      {
+        id: 'first-year-plan',
+        patterns: [/first (year|semester)|what should i take first/i],
+        answer: `**Sample first‑year plan (illustrative)**\n\nFall: BUSN 1101, MATH 1231 (or placement), ENGW 1111, elective/core.\nSpring: MGSC 2301, ECON 1116, BUSN 1102/1103, elective/core.\n\nMeet advisor early to tailor for your interests + co‑op timing.`
+      },
+      {
+        id: 'compare-majors',
+        patterns: [/compare.*(international|ib).*bsba/i, /(ib|international business) vs (bsba|business administration)/i],
+        answer: `**International Business (IB) vs. BSBA**\n\n• IB bakes in global context, language/country focus, and often abroad experiences.\n• BSBA is broader/flexible with concentration choice (you can still add global options/minors).\n• If you’re targeting corporate law with global exposure, either works; BSBA + global concentration/co‑ops is a common route.`
+      },
+      {
+        id: 'campus-note',
+        patterns: [/oakland|boston.*differences|campus differences?/i],
+        answer: `**Campus note (Boston vs. Oakland)**\n\nCourse availability and sequencing can differ by campus. Always check your specific campus’s plan of study and the most recent catalog year, then confirm with your advisor.`
+      },
+      {
+        id: 'sources',
+        patterns: [/source|link|catalog|where.*info/i],
+        answer: `**Primary sources**\n• Catalog (BSBA): catalog.northeastern.edu/undergraduate/business/business-administration-bsba\n• NU Explore: undergraduate.northeastern.edu/explore\n• D’Amore‑McKim program pages & plans: damore‑mckim.northeastern.edu\n\nNote: Requirements can change; defer to your catalog year & advisor.`
+      }
+    ];
+
+    const SUGGESTED = [
+      'What is the undeclared/Explore option at Northeastern?',
+      'What required classes are in general business (BSBA)?',
+      'Who should choose the BSBA major?',
+      'When do I have to declare a major from Explore?',
+      'What’s a good first‑year schedule for business?',
+      'How do co‑ops work for BSBA?',
+      'IB vs BSBA — which fits me if I want corporate law?'
+    ];
+
+    const logEl = document.getElementById('log');
+    const inputEl = document.getElementById('input');
+    const sendBtn = document.getElementById('send');
+    const promptsEl = document.getElementById('prompts');
+
+    function addMsg(text, who='bot'){
+      const wrap = document.createElement('div');
+      const bubble = document.createElement('div');
+      bubble.className = `msg ${who==='you'?'you':'bot'}`;
+      bubble.innerHTML = sanitizeMD(renderMarkdown(text));
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = who==='you' ? 'You' : 'NU Business Advisor';
+      wrap.appendChild(bubble);
+      wrap.appendChild(meta);
+      logEl.appendChild(wrap);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function sanitizeMD(html){
+      // Basic sanitizer: strip script tags
+      return html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi,'');
+    }
+
+    function renderMarkdown(md){
+      // Tiny markdown: **bold**, \n line breaks, bullets starting with • or -, links as plain text
+      let html = md
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1<\/strong>')
+        .replace(/\n/g,'<br>')
+        .replace(/(https?:\/\/[^\s<]+[^<.,:;\s])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1<\/a>');
+      return html;
+    }
+
+    function bestAnswer(q){
+      // Try pattern match first
+      for(const item of KB){
+        if(item.patterns && item.patterns.some(rx => rx.test(q))) return item.answer;
+      }
+      // Fallback: keyword scoring
+      const scores = KB.map(item=>({id:item.id,score:0,answer:item.answer}));
+      const tokens = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const weights = ['undeclared','explore','bsba','business','classes','requirements','co-op','coop','declare','first','year','international','ib','oakland','boston'];
+      for(const s of scores){
+        for(const t of tokens){ if(weights.includes(t)) s.score+=1; }
+      }
+      scores.sort((a,b)=>b.score-a.score);
+      return scores[0]?.answer || `I didn’t find that in my scope. Try asking about **Explore**, **BSBA required classes**, **declaring timelines**, **co‑ops**, or say <span class="kbd">sources</span>.`;
+    }
+
+    function handleSend(){
+      const q = inputEl.value.trim();
+      if(!q) return;
+      addMsg(q,'you');
+      sendBtn.disabled = true;
+      setTimeout(()=>{
+        const a = bestAnswer(q);
+        addMsg(a,'bot');
+        sendBtn.disabled = false;
+      }, 250);
+      inputEl.value = '';
+    }
+
+    sendBtn.addEventListener('click', handleSend);
+    inputEl.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); handleSend(); }
+    });
+
+    // Seed welcome
+    addMsg(`Hey! I can help with Northeastern’s **BS in Business Administration (general business)** and the **NU Explore (undeclared)** path. Ask away or pick a prompt.`);
+
+    // Render prompts
+    SUGGESTED.forEach(p=>{
+      const pill=document.createElement('span');
+      pill.className='pill';
+      pill.textContent=p;
+      pill.addEventListener('click',()=>{inputEl.value=p; inputEl.focus();});
+      promptsEl.appendChild(pill);
+    });
+  </script>
+</body>
+</html>
